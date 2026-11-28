@@ -86,6 +86,7 @@
   const TEMPLATES_KEY = "logpalestra_templates_v1";
   const BODYWEIGHT_KEY = "logpalestra_bodyweight_v1";
   const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+  const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l-1 6 4 4v2H6v-2l4-4z"/></svg>';
   const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
   const ICON_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
   const ICON_PLUS_SM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
@@ -418,7 +419,9 @@
     });
   }
 
-  function getPreviousSetValue(name, setIndex, angle) {
+  // Ultima sessione (giornata diversa da quella aperta) in cui è stato fatto lo stesso esercizio
+  // (per gli esercizi con angolo, anche con lo stesso angolo). Usata da "Prec." e dalla nota "per la prossima volta".
+  function getPreviousExerciseEntry(name, angle) {
     const matchesEx = (e) => e.name === name && (!isAngleExercise(name) || (e.angle || "0") === (angle || "0"));
     const candidates = days.filter(d => d.id !== currentDayId && d.exercises.some(matchesEx));
     if (!candidates.length) return null;
@@ -429,7 +432,21 @@
     });
     const day = candidates[0];
     const ex = [...day.exercises].reverse().find(matchesEx);
-    if (!ex || !ex.sets.length) return null;
+    return ex ? { day, ex } : null;
+  }
+
+  // Nota "per la prossima volta" lasciata nella sessione precedente (solo quella, poi sparisce).
+  function getPreviousNextNote(name, angle) {
+    const entry = getPreviousExerciseEntry(name, angle);
+    if (!entry || !entry.ex.nextNote || !entry.ex.nextNote.trim()) return null;
+    return { text: entry.ex.nextNote.trim(), date: entry.day.date };
+  }
+
+  function getPreviousSetValue(name, setIndex, angle) {
+    const entry = getPreviousExerciseEntry(name, angle);
+    if (!entry) return null;
+    const ex = entry.ex;
+    if (!ex.sets.length) return null;
     const s = ex.sets[setIndex];
     const rpReps = s ? rpRepsOf(s) : 0;
     const dsReps = s ? dsRepsOf(s) : 0;
@@ -626,14 +643,20 @@
         <td class="set-prev">${prevLabel}</td>
         ${loadCell}
         <td><input type="number" inputmode="numeric" min="0" class="set-reps" placeholder="${repsPlaceholder}" value="${s.reps}"></td>
-        <td class="act">
-          <button class="rp-btn ${rpOn ? "on" : ""}" title="Rest-pause su questa serie">RP</button>
-          <button class="rp-btn ds-btn ${dsOn ? "on" : ""}" title="Drop set su questa serie">DS</button>
-          <button class="remove-set" title="Rimuovi serie">${ICON_X}</button>
-        </td>
+        <td class="act"><div class="act-wrap"><button class="rp-btn ${rpOn ? "on" : ""}" title="Rest-pause su questa serie">RP</button><button class="rp-btn ds-btn ${dsOn ? "on" : ""}" title="Drop set su questa serie">DS</button><button class="remove-set" title="Rimuovi serie">${ICON_X}</button></div></td>
       </tr>${rpRow}${dsRow}
     `;
     }).join("");
+
+    const prevNextNote = circuitSelectMode ? null : getPreviousNextNote(ex.name, ex.angle);
+    const nextNoteBannerHtml = prevNextNote ? `
+        <div class="next-note-banner">
+          ${ICON_PIN}
+          <div>
+            <div class="nn-title">Per questa volta <span class="nn-date">· scritta il ${escapeHtml(formatDateShort(prevNextNote.date))}</span></div>
+            <div class="nn-text">${escapeHtml(prevNextNote.text)}</div>
+          </div>
+        </div>` : "";
 
     const ladderOn = !!ex.ladder;
     const ladderHtml = (isLadderExercise(ex.name) && !circuitSelectMode) ? `
@@ -679,6 +702,7 @@
           ${!circuitSelectMode ? `<button class="remove-ex" title="Rimuovi esercizio">${ICON_TRASH}</button>` : ""}
         </div>
         <div class="tally">${tallies}</div>
+        ${nextNoteBannerHtml}
         ${ladderHtml}
         <table class="sets-table">
           <thead>
@@ -695,6 +719,7 @@
         <button class="add-set-btn">${ICON_PLUS_SM} Aggiungi serie</button>
         <div class="note-wrap">
           <textarea placeholder="Note su questo esercizio (sensazioni, cedimento, tecnica...)">${escapeHtml(ex.note)}</textarea>
+          <textarea class="next-note-input" placeholder="Per la prossima volta (es. sali a 65 kg)...">${escapeHtml(ex.nextNote || "")}</textarea>
         </div>
       </div>
     `;
@@ -855,6 +880,11 @@
         });
       });
 
+      const nextNoteEl = card.querySelector(".note-wrap textarea.next-note-input");
+      if (nextNoteEl) nextNoteEl.addEventListener("input", (e) => {
+        ex.nextNote = e.target.value;
+        saveDays();
+      });
       card.querySelector(".note-wrap textarea").addEventListener("input", (e) => {
         ex.note = e.target.value;
         saveDays();
@@ -1003,6 +1033,7 @@
     { action: "progress", name: "Progressi esercizi", desc: "Andamento dei pesi nel tempo" },
     { action: "bodyweight", name: "Peso corporeo", desc: "Tieni traccia del tuo peso" },
     { action: "calendar", name: "Calendario", desc: "Vista settimanale, mensile e annuale degli allenamenti" },
+    { action: "zip", name: "Scarica PDF (ZIP)", desc: "I PDF di tutte le giornate in un intervallo di date" },
     { action: "backup", name: "Backup dati", desc: "Esporta o ripristina i tuoi dati" }
   ];
   menuList.innerHTML = MENU_ITEMS.map(m => `
@@ -1023,6 +1054,7 @@
       else if (action === "bodyweight") showBodyweight(true);
       else if (action === "backup") showBackup(true);
       else if (action === "calendar") showCalendar(true);
+      else if (action === "zip") openZipModal();
     });
   });
   document.getElementById("btn-open-menu").addEventListener("click", () => modalMenu.classList.add("open"));
@@ -1745,6 +1777,19 @@
           });
         }
 
+        if (member.nextNote && member.nextNote.trim()) {
+          y += 4;
+          doc.setFont("helvetica", "bolditalic");
+          doc.setFontSize(9);
+          doc.setTextColor(...ACCENT);
+          const nnLines = doc.splitTextToSize("Prossima volta: " + member.nextNote.trim(), tableRight - marginX);
+          nnLines.forEach(line => {
+            ensureSpace(13);
+            doc.text(line, marginX, y);
+            y += 12;
+          });
+        }
+
         y += group.length > 1 && memberIdx < group.length - 1 ? 10 : 20;
       });
     });
@@ -1785,6 +1830,87 @@
     const filename = `${filenameSafe || "giornata"}_${day.date || todayISO()}.pdf`;
     return { doc, filename };
   }
+
+  /* ================= Scarica PDF in ZIP (intervallo di date) ================= */
+  const modalZip = document.getElementById("modal-zip");
+  const zipFrom = document.getElementById("zip-from");
+  const zipTo = document.getElementById("zip-to");
+  const zipCount = document.getElementById("zip-count");
+
+  function shiftISO(iso, deltaDays) {
+    const d = new Date(iso + "T12:00:00");
+    d.setDate(d.getDate() + deltaDays);
+    return d.toISOString().slice(0, 10);
+  }
+  function ddmm(iso) { return iso ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}` : ""; }
+
+  // Giornate nell'intervallo (estremi inclusi) con almeno una serie compilata, in ordine di data
+  function daysInRange(from, to) {
+    if (!from || !to) return [];
+    const lo = from <= to ? from : to;
+    const hi = from <= to ? to : from;
+    return days
+      .filter(d => d.date && d.date >= lo && d.date <= hi)
+      .filter(d => d.exercises.some(ex => ex.sets.some(isSetLogged)))
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.id || "").localeCompare(b.id || ""));
+  }
+
+  function updateZipCount() {
+    const n = daysInRange(zipFrom.value, zipTo.value).length;
+    zipCount.textContent = n === 0
+      ? "Nessuna giornata con serie compilate in questo intervallo."
+      : `${n} ${n === 1 ? "giornata" : "giornate"} da includere.`;
+    document.getElementById("btn-zip-download").disabled = n === 0;
+    document.getElementById("btn-zip-download").style.opacity = n === 0 ? ".5" : "";
+  }
+
+  function openZipModal() {
+    const today = todayISO();
+    zipTo.value = today;
+    zipFrom.value = shiftISO(today, -7);
+    updateZipCount();
+    modalZip.classList.add("open");
+  }
+  zipFrom.addEventListener("change", updateZipCount);
+  zipTo.addEventListener("change", updateZipCount);
+  modalZip.addEventListener("click", (e) => { if (e.target === modalZip) modalZip.classList.remove("open"); });
+
+  document.getElementById("btn-zip-download").addEventListener("click", async () => {
+    const list = daysInRange(zipFrom.value, zipTo.value);
+    if (!list.length) return;
+    if (!window.JSZip) { showToast("Libreria ZIP non caricata: riprova con internet"); return; }
+    try {
+      const zip = new JSZip();
+      const used = new Set();
+      list.forEach(day => {
+        const { doc } = buildPdfDoc(day);
+        const title = (day.title || "Giornata").replace(/[\\/:*?"<>|]+/g, "-").trim() || "Giornata";
+        let base = `${day.date} ${title}`;
+        let name = base + ".pdf";
+        for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k}).pdf`;
+        used.add(name.toLowerCase());
+        zip.file(name, doc.output("arraybuffer"));
+      });
+      const lo = list[0].date, hi = list[list.length - 1].date;
+      const from = zipFrom.value <= zipTo.value ? zipFrom.value : zipTo.value;
+      const to = zipFrom.value <= zipTo.value ? zipTo.value : zipFrom.value;
+      const zipName = `LOG-Palestra ${ddmm(from || lo)} al ${ddmm(to || hi)}.zip`;
+      const blob = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = zipName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      modalZip.classList.remove("open");
+      showToast(`ZIP scaricato (${list.length} PDF)`);
+    } catch (err) {
+      console.error(err);
+      showToast("Errore nella creazione dello ZIP");
+    }
+  });
 
   /* ================= Foto esercizio: fallback e lightbox ================= */
   window.__tryNextExImg = function (imgEl) {
