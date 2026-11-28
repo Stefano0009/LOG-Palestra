@@ -234,6 +234,7 @@ input,select,textarea{font-family:inherit;}
   border-radius:var(--radius);
   margin-bottom:14px;
   overflow:hidden;
+  overflow:clip; /* come hidden, ma il browser non può scorrere il contenuto di lato (le X restavano tagliate fuori) */
 }
 .exercise-head{
   display:flex;justify-content:space-between;align-items:center;
@@ -324,19 +325,20 @@ body.dnd-active{user-select:none;-webkit-user-select:none;}
 .sets-table th{
   font-size:10px;color:var(--text-muted);text-transform:uppercase;
   letter-spacing:.08em;font-weight:600;text-align:left;
-  padding:0 16px 6px;
+  padding:0 3px 6px 6px;
 }
+.sets-table th:first-child{padding-left:16px;}
 .sets-table th.num-col{width:34px;}
-.sets-table th.prev-col{width:66px;}
-.sets-table th.action-col{width:80px;}
-.sets-table td{padding:4px 4px 4px 10px;min-width:0;}
+.sets-table th.prev-col{width:58px;}
+.sets-table th.action-col{width:86px;}
+.sets-table td{padding:4px 3px 4px 6px;min-width:0;}
 .sets-table td:first-child{padding-left:16px;}
 
 .rp-btn{
   background:none;border:1px solid var(--border);color:var(--text-muted);
   border-radius:8px;font-family:'JetBrains Mono';font-size:10px;font-weight:700;
-  padding:4px 4px;margin-right:1px;cursor:pointer;vertical-align:middle;
-  min-width:22px;height:28px;
+  padding:4px 4px;margin:0;cursor:pointer;vertical-align:middle;
+  min-width:22px;height:28px;flex:none;
 }
 .rp-btn.on{background:var(--accent-soft);color:var(--accent-strong);border-color:var(--accent);}
 .sets-table tr.rp-row td,.sets-table tr.ds-row td{padding:0 16px 8px;}
@@ -367,7 +369,8 @@ body.dnd-active{user-select:none;-webkit-user-select:none;}
 }
 .ladder-stepper b{color:var(--text);font-family:'JetBrains Mono';}
 .ladder-seq{flex-basis:100%;font-family:'JetBrains Mono';font-size:11px;color:var(--text-muted);}
-.sets-table td.act{white-space:nowrap;padding:4px 8px 4px 0;overflow:visible;}
+.sets-table td.act{white-space:nowrap;padding:4px 8px 4px 0;}
+.act-wrap{display:flex;align-items:center;justify-content:flex-end;gap:3px;}
 @media (max-width:350px){
   .sets-table th.prev-col,.sets-table td.set-prev{display:none;}
 }
@@ -378,6 +381,7 @@ body.dnd-active{user-select:none;-webkit-user-select:none;}
 .set-prev{
   font-family:'JetBrains Mono';font-weight:500;color:var(--text-muted);
   font-size:11px;line-height:1.25;padding-right:4px!important;
+  word-break:break-all;
 }
 .sets-table input{
   width:100%;
@@ -399,7 +403,8 @@ body.dnd-active{user-select:none;-webkit-user-select:none;}
 .sets-table select.set-level:focus{outline:none;border-color:var(--accent);}
 .remove-set{
   background:none;border:none;color:var(--text-muted);
-  padding:6px 4px;width:24px;cursor:pointer;line-height:0;vertical-align:middle;
+  padding:6px 3px;width:26px;height:30px;cursor:pointer;line-height:0;vertical-align:middle;
+  flex:none;display:flex;align-items:center;justify-content:center;
 }
 .remove-set svg{width:16px;height:16px;}
 
@@ -427,6 +432,28 @@ body.dnd-active{user-select:none;-webkit-user-select:none;}
 }
 .note-wrap textarea::placeholder{color:var(--text-muted);}
 .note-wrap textarea:focus{outline:none;border-color:var(--accent);}
+.note-wrap textarea.next-note-input{margin-top:8px;border-style:dashed;}
+.note-wrap textarea.next-note-input:not(:placeholder-shown){border-color:var(--accent);border-style:solid;}
+
+/* ---------- Nota "per la prossima volta" (dalla sessione precedente) ---------- */
+.next-note-banner{
+  margin:0 16px 12px;display:flex;gap:10px;align-items:flex-start;
+  background:var(--accent-soft);border:1px solid var(--accent);
+  border-radius:var(--radius-sm);padding:10px 12px;
+}
+.next-note-banner svg{width:16px;height:16px;flex:none;color:var(--accent-strong);margin-top:1px;}
+.next-note-banner .nn-title{
+  font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--accent-strong);margin-bottom:2px;
+}
+.next-note-banner .nn-text{font-size:13.5px;color:var(--text);line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;}
+.next-note-banner .nn-date{color:var(--text-muted);font-weight:500;letter-spacing:.04em;}
+
+/* ---------- Modal ZIP PDF ---------- */
+.zip-range{display:flex;gap:10px;margin-bottom:10px;}
+.zip-range label{flex:1;display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600;}
+.zip-range input{width:100%;}
+#zip-count{margin:4px 2px 18px;}
 
 .add-exercise-btn{
   width:100%;
@@ -1015,6 +1042,22 @@ body.dnd-active{user-select:none;-webkit-user-select:none;}
   </div>
 </div>
 
+<!-- Modal: scarica PDF in ZIP -->
+<div class="modal-overlay" id="modal-zip">
+  <div class="modal-sheet">
+    <h2>Scarica PDF (ZIP)</h2>
+    <div class="zip-range">
+      <label>Dal <input type="date" id="zip-from" class="date-input"></label>
+      <label>Al <input type="date" id="zip-to" class="date-input"></label>
+    </div>
+    <div id="zip-count" class="modal-hint"></div>
+    <button class="btn-export" id="btn-zip-download" style="width:100%;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M4 19h16"/></svg>
+      Scarica ZIP
+    </button>
+  </div>
+</div>
+
 <!-- Modal: aggiungi esercizio -->
 <div class="modal-overlay" id="modal-add-exercise">
   <div class="modal-sheet" style="max-height:78vh;display:flex;flex-direction:column;">
@@ -1041,6 +1084,7 @@ body.dnd-active{user-select:none;-webkit-user-select:none;}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
