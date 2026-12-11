@@ -1,4 +1,4 @@
-const CACHE_NAME = "log-palestra-v3";
+const CACHE_NAME = "log-palestra-v4";
 const ASSETS = [
   "./",
   "./index.html",
