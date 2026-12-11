@@ -62,6 +62,18 @@
     return isNaN(r) ? 0 : r;
   }
   function newDropSet() { return { weight: "", level: "", reps: "" }; }
+  // Contatore volume (ripetizioni totali, comprese rest-pause e drop set): solo Trazioni
+  const VOLUME_EXERCISES = new Set(["Trazioni"]);
+  function isVolumeExercise(name) {
+    return VOLUME_EXERCISES.has(name);
+  }
+  function exerciseVolume(ex) {
+    return (ex.sets || []).reduce((tot, s) => {
+      const r = parseInt(s.reps, 10);
+      return tot + (isNaN(r) ? 0 : r) + rpRepsOf(s) + dsRepsOf(s);
+    }, 0);
+  }
+
   function rpRepsOf(s) {
     if (!s.rp) return 0;
     const r = parseInt(s.rp.reps, 10);
@@ -658,6 +670,19 @@
           </div>
         </div>` : "";
 
+    let volumeHtml = "";
+    if (isVolumeExercise(ex.name)) {
+      const volToday = exerciseVolume(ex);
+      const prevEntry = getPreviousExerciseEntry(ex.name, ex.angle);
+      const volPrev = prevEntry ? exerciseVolume(prevEntry.ex) : 0;
+      volumeHtml = `
+            <div class="vol-box ${volPrev && volToday > volPrev ? "beat" : ""}" data-vol-prev="${volPrev}">
+              <span class="vol-label">Volume</span>
+              <b class="vol-today">${volToday}</b><span class="vol-unit">rep</span>
+              ${volPrev ? `<span class="vol-prev">· ultima volta ${volPrev}</span>` : ""}
+            </div>`;
+    }
+
     const ladderOn = !!ex.ladder;
     const ladderHtml = (isLadderExercise(ex.name) && !circuitSelectMode) ? `
         <div class="ladder-bar">
@@ -667,7 +692,9 @@
               <button type="button" class="ladder-dec" aria-label="Meno">−</button>
               <span>picco <b>${ex.ladder.max}</b></span>
               <button type="button" class="ladder-inc" aria-label="Più">+</button>
-            </div>
+            </div>` : ""}
+          ${volumeHtml}
+          ${ladderOn ? `
             <div class="ladder-seq">${ladderTargets(ex.ladder.max).join(" · ")}</div>` : ""}
         </div>` : "";
 
@@ -905,6 +932,13 @@
     const doneCount = ex.sets.filter(isSetLogged).length;
     const marks = card.querySelectorAll(".tally .mark");
     marks.forEach((m, i) => m.classList.toggle("filled", i < doneCount));
+    const volBox = card.querySelector(".vol-box");
+    if (volBox) {
+      const v = exerciseVolume(ex);
+      const prev = Number(volBox.dataset.volPrev) || 0;
+      volBox.querySelector(".vol-today").textContent = v;
+      volBox.classList.toggle("beat", prev > 0 && v > prev);
+    }
   }
 
   /* ================= Drag & drop riordino ================= */
@@ -1763,6 +1797,19 @@
             y += 15;
           }
         });
+
+        if (isVolumeExercise(member.name)) {
+          const vol = exerciseVolume(member);
+          if (vol > 0) {
+            ensureSpace(16);
+            y += 4;
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(9.5);
+            doc.setTextColor(...ACCENT);
+            doc.text(`Volume: ${vol} rep`, marginX, y);
+            y += 12;
+          }
+        }
 
         if (member.note && member.note.trim()) {
           y += 4;
