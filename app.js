@@ -3,7 +3,7 @@
 
   /* ================= Dati esercizi ================= */
   const EXERCISE_GROUPS = {
-    "Gambe": ["Stacco", "Squat con bilanciere", "Squat su box", "Affondi", "Affondi con manubri", "Step up con manubri", "Leg extension", "Pressa orizzontale"],
+    "Gambe": ["Stacco", "Squat con bilanciere", "Squat su box", "Affondi", "Affondi con manubri", "Step up con manubri", "Leg extension", "Leg curl", "Pressa orizzontale"],
     "Dorso": ["Trazioni", "Pulley", "Lat machine con triangolo", "Lat machine avanti", "Rowing machine", "Australian pull up"],
     "Petto": ["Panca", "Panca con bilanciere", "Piegamenti declinati", "Piegamenti a terra", "Piegamenti facilitati", "Croci ai cavi", "Croci con manubri", "Chest press"],
     "Spalle": ["Military press", "Alzate laterali"],
@@ -32,6 +32,25 @@
   const ANGLE_EXERCISES = new Set(["Panca", "Panca con bilanciere"]);
   function isAngleExercise(name) {
     return ANGLE_EXERCISES.has(name);
+  }
+
+  // Opzione "con / senza scarpe": ex.shoes = "con" | "senza"
+  const SHOES_EXERCISES = new Set(["Squat con bilanciere"]);
+  function isShoesExercise(name) {
+    return SHOES_EXERCISES.has(name);
+  }
+  function shoesOf(ex) {
+    return ex.shoes === "senza" ? "senza" : "con";
+  }
+  // Squat registrati prima che esistesse l'opzione: tutti con scarpe, tranne quello del 23/12/2026.
+  function fillMissingShoes(list) {
+    let changed = false;
+    list.forEach(day => (day.exercises || []).forEach(ex => {
+      if (!isShoesExercise(ex.name) || ex.shoes) return;
+      ex.shoes = day.date === "2026-12-23" ? "senza" : "con";
+      changed = true;
+    }));
+    return changed;
   }
 
   // Ladder a piramide (1,2,..,N,..,2,1) disponibile per le trazioni
@@ -110,6 +129,7 @@
 
   /* ================= Stato / persistenza ================= */
   let days = loadDays();
+  if (fillMissingShoes(days)) saveDays();
   let customTemplates = loadTemplates();
   let bodyweightEntries = loadBodyweight();
   let currentDayId = null;
@@ -371,6 +391,7 @@
       exercises: tpl.exercises.map(name => {
         const ex = { id: uid(), name, note: "", sets: [{ reps: "", weight: "" }] };
         if (isAngleExercise(name)) ex.angle = "0";
+        if (isShoesExercise(name)) ex.shoes = lastShoesChoice(name);
         return ex;
       })
     };
@@ -432,9 +453,12 @@
   }
 
   // Ultima sessione (giornata diversa da quella aperta) in cui è stato fatto lo stesso esercizio
-  // (per gli esercizi con angolo, anche con lo stesso angolo). Usata da "Prec." e dalla nota "per la prossima volta".
-  function getPreviousExerciseEntry(name, angle) {
-    const matchesEx = (e) => e.name === name && (!isAngleExercise(name) || (e.angle || "0") === (angle || "0"));
+  // (per gli esercizi con angolo, anche con lo stesso angolo; per lo squat, con la stessa scelta scarpe). Usata da "Prec." e dalla nota "per la prossima volta".
+  function getPreviousExerciseEntry(ref) {
+    const name = ref.name;
+    const matchesEx = (e) => e.name === name
+      && (!isAngleExercise(name) || (e.angle || "0") === (ref.angle || "0"))
+      && (!isShoesExercise(name) || shoesOf(e) === shoesOf(ref));
     const candidates = days.filter(d => d.id !== currentDayId && d.exercises.some(matchesEx));
     if (!candidates.length) return null;
     candidates.sort((a, b) => {
@@ -447,15 +471,24 @@
     return ex ? { day, ex } : null;
   }
 
+  // Scelta scarpe dell'ultima volta: usata come valore iniziale quando si aggiunge l'esercizio
+  function lastShoesChoice(name) {
+    let last = null;
+    days.forEach(d => d.exercises.forEach(e => {
+      if (e.name === name && (!last || (d.date || "") >= last.date)) last = { date: d.date || "", shoes: shoesOf(e) };
+    }));
+    return last ? last.shoes : "con";
+  }
+
   // Nota "per la prossima volta" lasciata nella sessione precedente (solo quella, poi sparisce).
-  function getPreviousNextNote(name, angle) {
-    const entry = getPreviousExerciseEntry(name, angle);
+  function getPreviousNextNote(ref) {
+    const entry = getPreviousExerciseEntry(ref);
     if (!entry || !entry.ex.nextNote || !entry.ex.nextNote.trim()) return null;
     return { text: entry.ex.nextNote.trim(), date: entry.day.date };
   }
 
-  function getPreviousSetValue(name, setIndex, angle) {
-    const entry = getPreviousExerciseEntry(name, angle);
+  function getPreviousSetValue(ref, setIndex) {
+    const entry = getPreviousExerciseEntry(ref);
     if (!entry) return null;
     const ex = entry.ex;
     if (!ex.sets.length) return null;
@@ -474,6 +507,7 @@
     if (!day) return;
     const newEx = { id: uid(), name, note: "", sets: [{ reps: "", weight: "" }] };
     if (isAngleExercise(name)) newEx.angle = "0";
+    if (isShoesExercise(name)) newEx.shoes = lastShoesChoice(name);
     day.exercises.push(newEx);
     saveDays();
     renderExercises(day);
@@ -610,7 +644,7 @@
     ).join("");
 
     const rows = ex.sets.map((s, i) => {
-      const prev = getPreviousSetValue(ex.name, i, ex.angle);
+      const prev = getPreviousSetValue(ex, i);
       const prevW = prev && prev.weight !== "" ? prev.weight : "\u2013";
       const prevR = prev && prev.reps !== "" ? prev.reps : "\u2013";
       const levelEx = isLevelExercise(ex.name);
@@ -660,7 +694,7 @@
     `;
     }).join("");
 
-    const prevNextNote = circuitSelectMode ? null : getPreviousNextNote(ex.name, ex.angle);
+    const prevNextNote = circuitSelectMode ? null : getPreviousNextNote(ex);
     const nextNoteBannerHtml = prevNextNote ? `
         <div class="next-note-banner">
           ${ICON_PIN}
@@ -673,7 +707,7 @@
     let volumeHtml = "";
     if (isVolumeExercise(ex.name)) {
       const volToday = exerciseVolume(ex);
-      const prevEntry = getPreviousExerciseEntry(ex.name, ex.angle);
+      const prevEntry = getPreviousExerciseEntry(ex);
       const volPrev = prevEntry ? exerciseVolume(prevEntry.ex) : 0;
       volumeHtml = `
             <div class="vol-box ${volPrev && volToday > volPrev ? "beat" : ""}" data-vol-prev="${volPrev}">
@@ -704,6 +738,10 @@
       <select class="angle-select" data-ex-id="${ex.id}" title="Angolo panca">
         ${ANGLE_OPTIONS.map(a => `<option value="${a}" ${(ex.angle || "0") === a ? "selected" : ""}>${a}°</option>`).join("")}
       </select>` : "";
+    const shoesHtml = (isShoesExercise(ex.name) && !circuitSelectMode) ? `
+        <div class="shoes-bar" role="group" aria-label="Scarpe">
+          ${["con", "senza"].map(v => `<button type="button" class="shoes-opt ${shoesOf(ex) === v ? "on" : ""}" data-shoes="${v}" aria-pressed="${shoesOf(ex) === v}">${v === "con" ? "Con scarpe" : "Senza scarpe"}</button>`).join("")}
+        </div>` : "";
     const slug = slugifyExerciseName(ex.name);
     const iconHtml = `
       <div class="ex-photo-wrap" data-slug="${slug}">
@@ -729,6 +767,7 @@
           ${!circuitSelectMode ? `<button class="remove-ex" title="Rimuovi esercizio">${ICON_TRASH}</button>` : ""}
         </div>
         <div class="tally">${tallies}</div>
+        ${shoesHtml}
         ${nextNoteBannerHtml}
         ${ladderHtml}
         <table class="sets-table">
@@ -916,6 +955,13 @@
         ex.note = e.target.value;
         saveDays();
       });
+
+      card.querySelectorAll(".shoes-opt").forEach(btn => btn.addEventListener("click", () => {
+        if (shoesOf(ex) === btn.dataset.shoes) return;
+        ex.shoes = btn.dataset.shoes;
+        saveDays();
+        renderExercises(day);
+      }));
 
       const angleSelect = card.querySelector(".angle-select");
       if (angleSelect) {
@@ -1159,6 +1205,7 @@
       );
       if (!ok) return;
       days = parsed.days;
+      fillMissingShoes(days);
       customTemplates = Array.isArray(parsed.customTemplates) ? parsed.customTemplates : [];
       bodyweightEntries = Array.isArray(parsed.bodyweightEntries) ? parsed.bodyweightEntries : [];
       saveDays();
@@ -1725,7 +1772,8 @@
         doc.setFont("helvetica", "bold");
         doc.setFontSize(13);
         doc.setTextColor(...INK);
-        const displayName = member.angle && member.angle !== "0" ? `${member.name} (${member.angle}°)` : member.name;
+        const displayName = isShoesExercise(member.name) ? `${member.name} (${shoesOf(member)} scarpe)`
+          : member.angle && member.angle !== "0" ? `${member.name} (${member.angle}°)` : member.name;
         doc.text(displayName, colX.name, y);
 
         const tags = [];

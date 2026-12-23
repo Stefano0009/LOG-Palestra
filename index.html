@@ -355,6 +355,15 @@ body.dnd-active{user-select:none;-webkit-user-select:none;}
   background:var(--surface);border:1px solid var(--border);color:var(--text);
   border-radius:var(--radius-sm);padding:6px 6px;font-family:'JetBrains Mono';font-size:14px;
 }
+.shoes-bar{
+  display:flex;margin:0 16px 12px;padding:3px;gap:3px;
+  background:var(--surface-2);border:1px solid var(--border);border-radius:999px;
+}
+.shoes-opt{
+  flex:1;min-height:36px;background:none;border:1px solid transparent;border-radius:999px;
+  color:var(--text-muted);font-size:12.5px;font-weight:700;letter-spacing:.02em;cursor:pointer;
+}
+.shoes-opt.on{background:var(--accent-soft);color:var(--accent-strong);border-color:var(--accent);}
 .ladder-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 16px 10px;}
 .ladder-toggle{
   background:var(--surface-2);border:1px solid var(--border);color:var(--text-muted);
